@@ -51,13 +51,24 @@ def select_subset(y, n, seed=0):
 
 
 def run_cirq_sampler(Q, theta, k, L, shots, label, log, p_depol: float = 0.0, p_readout: float = 0.0):
+    """COMO FUNCIONA EL RUIDO Y EL MUESTREO (SHOTS) EN CIRQ:
+    - Para muestrear bits (0 o 1) en lugar de valores exactos, se debe anadir una compuerta
+      cirq.measure(qubits[0], key="m0") al final del circuito.
+    - Sin ruido (p_depol == 0): cirq.Simulator().run(..., repetitions=shots) simula lanzamientos ideales.
+    - Con ruido (p_depol > 0): cirq.DensityMatrixSimulator usa matrices de densidad en lugar de
+      vectores de estado puros para poder modelar decoherencia y ruido despolarizante (cirq.depolarize)
+      en cada qubit tras cada compuerta, mas un canal cirq.bit_flip antes de medir (error de lectura).
+    """
     circuit, qubits, x_syms, w_syms, _ = build_circuit(k, L, True)
     meas_circuit = circuit.copy()
     if p_readout > 0.0:
+        # Error de lectura: con probabilidad p_readout, el bit medido en q(0) se invierte (0 <-> 1)
         meas_circuit.append(cirq.bit_flip(p_readout)(qubits[0]))
+    # Medicion proyectiva en la base computacional Z sobre q(0)
     meas_circuit.append(cirq.measure(qubits[0], key="m0"))
 
     if p_depol > 0.0:
+        # ConstantQubitNoiseModel aplica ruido despolarizante a TODOS los qubits en cada Moment del circuito
         noise_model = cirq.ConstantQubitNoiseModel(cirq.depolarize(p_depol))
         sim = cirq.DensityMatrixSimulator(noise=noise_model, seed=42)
     else:
@@ -70,8 +81,10 @@ def run_cirq_sampler(Q, theta, k, L, shots, label, log, p_depol: float = 0.0, p_
         params = dict(base_w)
         for sym, val in zip(x_syms, row):
             params[sym] = float(val)
+        # repetitions=shots ejecuta el circuito N veces (ej. 1024) devolviendo 0s y 1s
         res = sim.run(meas_circuit, param_resolver=cirq.ParamResolver(params), repetitions=shots)
         bits = res.measurements["m0"].ravel()
+        # Conversion de bits {0, 1} a valor esperado de Pauli-Z: 0 -> +1, 1 -> -1 => <Z> = 1 - 2*media(bits)
         evs[idx] = 1.0 - 2.0 * float(np.mean(bits))
     secs = time.time() - t0
     log(f"  [{label}] simulacion Cirq completada en {secs:.2f}s (depth={len(meas_circuit)})")

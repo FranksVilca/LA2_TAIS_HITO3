@@ -38,12 +38,24 @@ def load(name):
 
 
 class CirqProtoQNN:
+    """Version optimizada por lotes en Cirq para entrenamiento rapido en CPU.
+
+    POR QUE USAMOS cirq.unitary() AQUI:
+    - Si llamamos a cirq.Simulator() muestra por muestra (32 muestras x 25 circuitos por mini-lote),
+      Cirq reconstruye y resuelve el circuito simbolico cientos de veces por epoca.
+    - Como el ansatz (pesos theta) es el MISMO para todas las muestras de un mini-lote, usamos
+      cirq.resolve_parameters() + cirq.unitary() para obtener su matriz unitaria 16x16 UNA SOLA VEZ
+      por mini-lote y aplicarla simultaneamente a todo el lote con multiplicacion matricial.
+    """
+
     def __init__(self):
+        # 1. Crear 4 qubits en linea y simbolos SymPy para entradas y pesos
         self.qubits = cirq.LineQubit.range(NQ)
         self.x_syms = [sympy.Symbol(f"x_{i}") for i in range(NQ)]
         self.w_syms = [sympy.Symbol(f"theta_{j}") for j in range(NQ * (REPS + 1))]
         self.num_weights = len(self.w_syms)
 
+        # 2. Construir el bloque variacional (ansatz RealAmplitudes en Cirq)
         self.ansatz = cirq.Circuit()
         for r in range(REPS + 1):
             self.ansatz.append(cirq.Moment(cirq.ry(self.w_syms[r * NQ + i])(self.qubits[i]) for i in range(NQ)))
@@ -51,6 +63,7 @@ class CirqProtoQNN:
                 for i in range(NQ - 2, -1, -1):
                     self.ansatz.append(cirq.CNOT(self.qubits[i], self.qubits[i + 1]))
 
+        # 3. Circuito completo (codificacion Ry(x) + ansatz) y matriz del observable Z_0
         self.circuit = cirq.Circuit(
             cirq.Moment(cirq.ry(self.x_syms[i])(self.qubits[i]) for i in range(NQ))
         ) + self.ansatz
@@ -59,8 +72,8 @@ class CirqProtoQNN:
         self.sim = cirq.Simulator(seed=SEED)
 
     def _encode_states(self, X):
+        """Prepara el vector de estado inicial |psi(x)> = (Ry(x0) (x) ... (x) Ry(x3)) |0000> para todo el lote."""
         X = np.atleast_2d(X)
-        # Estado |psi(x)> = (Ry(x_0) (x) ... (x) Ry(x_{n-1})) |0...0> (big-endian Cirq)
         c = np.cos(X / 2.0)
         s = np.sin(X / 2.0)
         states = np.stack([c[:, 0], s[:, 0]], axis=1)
@@ -69,6 +82,7 @@ class CirqProtoQNN:
         return states
 
     def forward(self, X, w):
+        """Resuelve theta en Cirq, extrae la matriz unitaria U (16x16) y calcula <psi|U^dag Z_0 U|psi>."""
         res_ansatz = cirq.resolve_parameters(
             self.ansatz, cirq.ParamResolver({s: float(v) for s, v in zip(self.w_syms, w)})
         )
@@ -77,6 +91,7 @@ class CirqProtoQNN:
         return np.real(np.einsum("bi,ij,bj->b", np.conj(psi), self.obs_mat, psi))
 
     def backward(self, X, w):
+        """Calcula gradientes exactos por parameter-shift (+/- pi/2) reutilizando cirq.unitary por lote."""
         shift = np.pi / 2.0
         psi_in = self._encode_states(X)
         dq = np.empty((len(X), len(w)), dtype=np.float64)
