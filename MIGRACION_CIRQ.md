@@ -8,6 +8,8 @@ Se clonó el repositorio base (`https://github.com/JamesCordova/tais-final`) y s
 - `src/noise_hw.py`: reemplazo de `AerSimulator`, `BackendEstimatorV2`, `FakeFez` y `qiskit-ibm-runtime` por `cirq.Simulator` (exacto y con *shots* finitos) y `cirq.DensityMatrixSimulator` con ruido despolarizante (`cirq.depolarize`) y error de lectura (`cirq.bit_flip`).
 - `proto_cirq.py`: migración de `proto_qiskit.py` a Cirq con optimización por lotes mediante `cirq.unitary(...)` sobre el *ansatz*.
 - `requirements.txt`, `src/evaluate.py` y `demo/app.py`: actualización de dependencias (`cirq-core`, `sympy`) y etiquetas de interfaz.
+- `figures/fig2_circuit.svg`: diagrama vectorial del circuito cuántico de 4 qubits en Cirq servido por la demo web.
+- **Estado:** Migración a Cirq finalizada y verificada (`0` importaciones de Qiskit restantes, demo web funcional con checkpoints `.pt` y `POST /api/code`).
 
 ---
 
