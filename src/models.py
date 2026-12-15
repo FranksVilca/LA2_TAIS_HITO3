@@ -131,6 +131,11 @@ class CirqQuantumLayer(nn.Module):
         self.qnn = qnn
         self.weight = nn.Parameter(torch.tensor(initial_weights, dtype=torch.float32))
 
+    def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
+        # Compatibilidad con checkpoints guardados desde TorchConnector (alias _weights)
+        state_dict.pop(prefix + "_weights", None)
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return _CirqAutogradFn.apply(x, self.weight, self.qnn)
 
