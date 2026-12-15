@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clasificador híbrido de defectos — demo</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
+    --accent: #4b3f8f; --accent-soft: #ece9f7; --bad: #a33a2b; --good: #2f6b3a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { padding: 28px 32px 12px; max-width: 1180px; margin: 0 auto; }
+  header h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); max-width: 820px; }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 20px; padding: 16px 32px 40px;
+         max-width: 1180px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+             margin: 0 0 12px; font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  select, input, button { font: inherit; }
+  select, input[type=number] { width: 100%; padding: 7px 9px; border: 1px solid var(--line);
+         border-radius: 6px; background: #fff; }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); cursor: pointer;
+           background: var(--accent); color: #fff; }
+  button.ghost { background: #fff; color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  .truth { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; }
+  .pill.bad { background: #f6e3e0; color: var(--bad); }
+  .pill.good { background: #e2efe4; color: var(--good); }
+  .pill.neutral { background: var(--accent-soft); color: var(--accent); }
+  .model { margin: 12px 0 16px; }
+  .model .top { display: flex; justify-content: space-between; font-size: 14px; }
+  .model .top span:last-child { font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 10px; background: #efefec; border-radius: 5px; margin-top: 6px; }
+  .bar .fill { height: 100%; border-radius: 5px; background: #9a93c4; }
+  .bar .fill.h { background: var(--accent); }
+  .bar .thr { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--ink); opacity: .45; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+  .metrics { max-height: 340px; overflow: auto; margin-top: 8px; }
+  .metrics input { padding: 3px 6px; font-size: 13px; }
+  .circuit { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: #fff; }
+  .hw { margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: var(--accent-soft); font-size: 14px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 18px; }
+  .loading { color: var(--muted); }
+  /* aciertos y errores */
+  :root { --tp: #2f6b3a; --tn: #b9d9bf; --fn: #c0392b; --fp: #e8a33d; --na: #e9e9e6; }
+  .tag { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .tag.ok { background: #e2efe4; color: var(--good); }
+  .tag.fn { background: #f6e3e0; color: var(--fn); }
+  .tag.fp { background: #fbeed8; color: #9a5d00; }
+  .fold { max-width: 1180px; margin: 0 auto; padding: 0 32px 48px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .strip-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 290px; gap: 14px; align-items: center; margin: 8px 0; }
+  .strip-name { font-size: 14px; }
+  .strip-name small { display: block; color: var(--muted); font-size: 12px; }
+  .strip { display: grid; gap: 1px; height: 26px; }
+  .strip div { cursor: pointer; border-radius: 1px; }
+  .strip div.sep { background: transparent; cursor: default; }
+  .strip div.sel { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
+  .strip-axis { display: grid; grid-template-columns: 200px minmax(0, 1fr) 290px; gap: 14px; font-size: 12px; color: var(--muted); }
+  .strip-axis div:nth-child(2) { display: flex; justify-content: space-between; }
+  .cm { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .cm span { padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
+  .cm b { font-weight: 600; margin-right: 3px; }
+  .scores { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .scores b { color: var(--ink); font-weight: 600; }
+  .foldhead { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-bottom: 14px; }
+  .foldhead select { width: auto; }
+  .folds { display: flex; gap: 4px; }
+  .folds div { width: 92px; padding: 6px 0; text-align: center; font-size: 12px; border-radius: 5px;
+               background: #efefec; color: var(--muted); cursor: pointer; border: 1px solid transparent; }
+  .folds div.test { background: var(--accent); color: #fff; font-weight: 600; }
+  .folds div:not(.test):hover { border-color: var(--accent); }
+  textarea { width: 100%; min-height: 300px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line);
+         border-radius: 6px; font: 13px/1.45 Consolas, ui-monospace, monospace; tab-size: 4; white-space: pre; }
+  .codegrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  @media (max-width: 900px) { .codegrid { grid-template-columns: 1fr; } }
+  .warn { margin: 12px 0; padding: 10px 14px; border-radius: 8px; background: #fbeed8; font-size: 13px; }
+  .foldnote { background: var(--accent-soft); border-radius: 8px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Predicción de defectos con un clasificador híbrido clásico‑cuántico</h1>
+  <p>Elija un módulo de prueba de los datasets NASA MDP. Se compara la probabilidad de defecto del
+     modelo híbrido (Qiskit + PyTorch, 4 qubits) con tres modelos clásicos entrenados en el mismo fold.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Entrada</h2>
+    <label for="ds">Dataset</label>
+    <select id="ds"><option>KC1</option><option>PC1</option><option>CM1</option></select>
+    <label for="foldsel">Fold de prueba</label>
+    <select id="foldsel">
+      <option value="0">Fold 1 de 5</option><option value="1">Fold 2 de 5</option>
+      <option value="2">Fold 3 de 5</option><option value="3">Fold 4 de 5</option>
+      <option value="4">Fold 5 de 5</option>
+    </select>
+    <label for="filter">Mostrar</label>
+    <select id="filter">
+      <option value="all">Todos los módulos de prueba</option>
+      <option value="1">Solo defectuosos</option>
+      <option value="0">Solo sin defecto</option>
+      <option value="hw">Ejecutados en hardware IBM</option>
+    </select>
+    <label for="sample">Módulo de prueba</label>
+    <select id="sample"></select>
+    <div class="row">
+      <button id="go">Predecir</button>
+      <button class="ghost" id="rand">Aleatorio</button>
+    </div>
+    <details id="edit">
+      <summary>Editar métricas del módulo</summary>
+      <div class="metrics"><table id="mtab"></table></div>
+      <div class="row"><button class="ghost" id="go2">Predecir con estos valores</button></div>
+    </details>
+    <p class="note" id="info"></p>
+  </section>
+
+  <section>
+    <div class="grid2">
+      <div class="card">
+        <h2>Resultado</h2>
+        <div id="out" class="loading">Seleccione un módulo y pulse «Predecir».</div>
+      </div>
+      <div class="card">
+        <h2>Detalle cuántico</h2>
+        <div id="qd" class="loading">—</div>
+        <img class="circuit" src="/circuit.svg" alt="Circuito cuántico de 4 qubits" style="margin-top:12px">
+      </div>
+    </div>
+    <p class="note">Umbral de decisión: 0.5 (línea vertical). El híbrido se evalúa con el simulador exacto de
+      Qiskit; los resultados de hardware se muestran solo para las 50 muestras de KC1 (fold 1) ejecutadas
+      en <i>ibm_fez</i> durante el experimento. Esta demo no envía trabajos a IBM Quantum.</p>
+  </section>
+</main>
+
+<section class="fold" style="padding-bottom:20px">
+  <div class="card">
+    <h2>Probar con código propio (C/C++, modelos de KC1)</h2>
+    <div class="codegrid">
+      <div>
+        <label for="example">Ejemplo</label>
+        <select id="example"><option value="">— pegar código propio —</option></select>
+        <label for="code">Una sola función</label>
+        <textarea id="code" spellcheck="false" placeholder="Pegue aquí una función en C o C++"></textarea>
+        <div class="row"><button id="gocode">Analizar código</button></div>
+        <p class="note">El código solo se analiza como texto: no se compila ni se ejecuta. Los modelos
+          aprendieron de módulos C++ de la NASA (KC1) y aciertan de forma limitada (híbrido: MCC 0.24,
+          recall 0.59, F1 0.47 en validación cruzada). La probabilidad sirve para priorizar qué revisar,
+          no confirma que haya un defecto.</p>
+      </div>
+      <div>
+        <div id="codeout" class="loading">Elija un ejemplo o pegue una función y pulse «Analizar código».</div>
+        <details id="codeedit" style="display:none">
+          <summary>Ver y editar las métricas calculadas</summary>
+          <div class="metrics"><table id="ctab"></table></div>
+          <div class="row"><button class="ghost" id="gocode2">Recalcular con estos valores</button></div>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="fold">
+  <div class="card">
+    <h2>Evaluación en todo el fold de prueba</h2>
+    <div class="foldhead">
+      <div class="folds" id="folds"></div>
+    </div>
+    <div class="foldnote" id="foldnote"></div>
+    <div class="legend">
+      <span><i style="background:var(--tp)"></i>Defecto detectado (verdadero positivo)</span>
+      <span><i style="background:var(--tn)"></i>Sano bien clasificado (verdadero negativo)</span>
+      <span><i style="background:var(--fn)"></i>Defecto no detectado (falso negativo)</span>
+      <span><i style="background:var(--fp)"></i>Falsa alarma (falso positivo)</span>
+      <span id="lg-na" style="display:none"><i style="background:var(--na)"></i>No ejecutado en hardware</span>
+    </div>
+    <div id="fold" class="loading">Cargando…</div>
+    <p class="note">Dentro de cada fila, los módulos defectuosos van a la izquierda y los sanos a la derecha,
+      ordenados por la probabilidad del híbrido; una misma columna es el mismo módulo en todas las filas.
+      Haga clic en una celda para ver ese módulo arriba. Las métricas son las de este fold con el simulador
+      exacto, por lo que pueden diferir levemente de las del artículo, que promedia los cinco folds.</p>
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let cache = {};
+
+const curFold = () => parseInt($("foldsel").value);
+const key = () => `${$("ds").value}-${curFold()}`;
+
+async function loadSamples() {
+  const ds = $("ds").value, k = key();
+  if (!cache[k]) cache[k] = await (await fetch(`/api/samples/${ds}?fold=${curFold()}`)).json();
+  const f = $("filter").value, d = cache[k];
+  const opts = d.samples.filter(s => f === "all" || (f === "hw" ? s.hw : String(s.label) === f));
+  $("sample").innerHTML = opts.length ? opts.map(s =>
+    `<option value="${s.pos}">#${s.pos} · ${s.label ? "defectuoso" : "sin defecto"}${s.hw ? " · hardware" : ""}</option>`).join("")
+    : '<option value="" disabled selected>Ninguno: el hardware solo se usó en KC1, fold 1</option>';
+  $("info").textContent = `${d.samples.length} módulos de prueba · ${d.n_train} de entrenamiento · ${d.names.length} métricas.`;
+}
+
+function outcome(pred, label) {
+  if (label === null || label === undefined) return "";
+  if (pred === !!label) return '<span class="tag ok">✓ Acierto</span>';
+  return label ? '<span class="tag fn">✗ Falso negativo</span>' : '<span class="tag fp">✗ Falsa alarma</span>';
+}
+
+function bar(m, isH, label) {
+  const pct = (m.p * 100).toFixed(1);
+  const pred = m.p >= 0.5;
+  return `<div class="model"><div class="top"><span>${m.name}${outcome(pred, label)}</span><span>${pct} %</span></div>
+    <div class="bar"><div class="fill ${isH ? "h" : ""}" style="width:${pct}%"></div><div class="thr"></div></div>
+    <div class="meta">${pred ? "Predice: defectuoso" : "Predice: sin defecto"} · ${m.params.toLocaleString("es")} ${m.id === "RF" ? "nodos" : "parámetros"}</div></div>`;
+}
+
+async function predict(useEdited) {
+  const ds = $("ds").value, pos = parseInt($("sample").value);
+  if (isNaN(pos)) return;
+  const body = { dataset: ds, fold: curFold(), sample: pos };
+  if (useEdited) {
+    body.metrics = {};
+    document.querySelectorAll("#mtab input").forEach(i => body.metrics[i.dataset.n] = parseFloat(i.value) || 0);
+  }
+  $("out").innerHTML = '<span class="loading">Calculando…</span>';
+  const r = await (await fetch("/api/predict", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  const truth = r.label === null ? "" : (r.label ? '<span class="pill bad">Defectuoso</span>' : '<span class="pill good">Sin defecto</span>');
+  $("out").innerHTML = `<div class="truth"><span>Etiqueta real</span>${truth}${useEdited ? '<span class="pill neutral">métricas editadas</span>' : ""}</div>`
+    + r.models.map(m => bar(m, m.id === "H", useEdited ? null : r.label)).join("")
+    + (r.hardware ? `<div class="hw"><b>Hardware IBM (ibm_fez, 1 024 shots):</b> ⟨Z₀⟩ = ${r.hardware.ev.toFixed(3)},
+        probabilidad ${(r.hardware.p * 100).toFixed(1)} % frente a ${(r.models[0].p * 100).toFixed(1)} % del simulador exacto.</div>` : "");
+  $("qd").innerHTML = `<table>
+     <tr><th>Componente PCA</th><th class="num">Ángulo RY (rad)</th></tr>
+     ${r.angles.map((a, i) => `<tr><td>x<sub>${i}</sub></td><td class="num">${a.toFixed(3)}</td></tr>`).join("")}
+     <tr><td><b>⟨Z₀⟩</b> (salida del circuito)</td><td class="num"><b>${r.expectation.toFixed(4)}</b></td></tr></table>`;
+  markSelected(pos);
+  if (!useEdited) {
+    $("mtab").innerHTML = "<tr><th>Métrica</th><th>Valor</th></tr>" + Object.entries(r.raw).map(([n, v]) =>
+      `<tr><td>${n}</td><td><input type="number" step="any" data-n="${n}" value="${v}"></td></tr>`).join("");
+  }
+}
+
+let foldCache = {};
+
+function cellColor(p, label) {
+  if (p === null) return "var(--na)";
+  const pred = p >= 0.5;
+  if (label) return pred ? "var(--tp)" : "var(--fn)";
+  return pred ? "var(--fp)" : "var(--tn)";
+}
+
+function drawFoldInfo() {
+  const d = cache[key()], f = curFold(), ds = $("ds").value;
+  $("folds").innerHTML = [0, 1, 2, 3, 4].map(i =>
+    `<div data-f="${i}" class="${i === f ? "test" : ""}">Fold ${i + 1}<br>${i === f ? "PRUEBA" : "entrenamiento"}</div>`).join("");
+  $("folds").querySelectorAll("div").forEach(el => el.onclick = () => { $("foldsel").value = el.dataset.f; changeView(); });
+  const npos = d.samples.filter(s => s.label === 1).length, nneg = d.samples.length - npos;
+  $("foldnote").innerHTML = `Se muestra el <b>fold ${f + 1} de ${d.n_folds}</b> de <b>${ds}</b>: los ${d.n_total} módulos
+    se dividieron en 5 partes con la misma proporción de defectuosos. Los modelos se entrenaron con las otras
+    4 partes (<b>${d.n_train} módulos</b>) y aquí se evalúan con los <b>${d.samples.length} módulos de prueba</b>
+    de esta parte (${npos} defectuosos y ${nneg} sanos), que no vieron al entrenar.
+    <b>Cada línea vertical es un módulo</b> y cada fila, un modelo.`;
+}
+
+async function loadFold() {
+  const ds = $("ds").value, k = key();
+  if (!foldCache[k]) foldCache[k] = await (await fetch(`/api/evaluate/${ds}?fold=${curFold()}`)).json();
+  drawFoldInfo();
+  const d = foldCache[k], y = d.labels, pH = d.models[0].p;
+  const idx = y.map((_, i) => i);
+  const pos = idx.filter(i => y[i] === 1).sort((a, b) => pH[b] - pH[a]);
+  const neg = idx.filter(i => y[i] === 0).sort((a, b) => pH[b] - pH[a]);
+  const order = [...pos, "sep", ...neg];
+  const cols = order.map(o => o === "sep" ? "6px" : "minmax(1px, 1fr)").join(" ");
+  const hasHW = d.models.some(m => m.id === "HW");
+  $("lg-na").style.display = hasHW ? "" : "none";
+  const rows = d.models.map(m => {
+    const s = m.summary;
+    const cells = order.map(o => o === "sep" ? '<div class="sep"></div>' :
+      `<div data-pos="${o}" style="background:${cellColor(m.p[o], y[o])}"
+            title="#${o} · ${y[o] ? "defectuoso" : "sin defecto"} · p = ${m.p[o] === null ? "—" : (m.p[o] * 100).toFixed(1) + " %"}"></div>`).join("");
+    const extra = m.id === "HW" ? ` · concordancia con simulador ${(s.concordancia * 100).toFixed(0)} %` : "";
+    return `<div class="strip-row">
+      <div class="strip-name">${m.name}<small>${s.n} módulos${extra}</small></div>
+      <div class="strip" style="grid-template-columns:${cols}">${cells}</div>
+      <div>
+        <div class="cm">
+          <span style="background:#dbeadf"><b>${s.tp}</b>detectados</span>
+          <span style="background:#f6e3e0"><b>${s.fn}</b>no detectados</span>
+          <span style="background:#fbeed8"><b>${s.fp}</b>falsas alarmas</span>
+          <span style="background:#eef5ef"><b>${s.tn}</b>sanos correctos</span>
+        </div>
+        <div class="scores">MCC <b>${s.mcc.toFixed(2)}</b> · Recall <b>${(s.recall * 100).toFixed(0)} %</b> · F1 <b>${s.f1.toFixed(2)}</b></div>
+      </div></div>`;
+  }).join("");
+  $("fold").classList.remove("loading");
+  $("fold").innerHTML = rows + `<div class="strip-axis"><div></div><div><span>← ${pos.length} defectuosos</span><span>${neg.length} sin defecto →</span></div><div></div></div>`;
+  $("fold").querySelectorAll(".strip div[data-pos]").forEach(c => c.onclick = () => selectModule(parseInt(c.dataset.pos)));
+}
+
+function markSelected(pos) {
+  document.querySelectorAll(".strip div.sel").forEach(c => c.classList.remove("sel"));
+  document.querySelectorAll(`.strip div[data-pos="${pos}"]`).forEach(c => c.classList.add("sel"));
+}
+
+async function selectModule(pos) {
+  $("filter").value = "all";
+  await loadSamples();
+  $("sample").value = String(pos);
+  await predict(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function changeView() {
+  $("out").innerHTML = '<span class="loading">Seleccione un módulo y pulse «Predecir».</span>';
+  $("qd").innerHTML = '<span class="loading">—</span>';
+  $("mtab").innerHTML = "";
+  await loadSamples();
+  await loadFold();
+}
+
+const EXAMPLES = {
+  "Simple: máximo de dos números": `int maximo(int a, int b)
+{
+    if (a > b)
+        return a;
+    return b;
+}`,
+  "Media: promedio de valores válidos": `double promedio(const double *v, int n, double minimo, double maximo)
+{
+    double suma = 0.0;
+    int cuenta = 0;
+
+    if (v == 0 || n <= 0)
+        return 0.0;
+
+    // solo se promedian los valores dentro del rango
+    for (int i = 0; i < n; i++) {
+        if (v[i] >= minimo && v[i] <= maximo) {
+            suma += v[i];
+            cuenta++;
+        }
+    }
+    return cuenta > 0 ? suma / cuenta : 0.0;
+}`,
+  "Compleja: procesar una trama": `int procesar_trama(const unsigned char *buf, int len, int modo, int *salida, int max_salida)
+{
+    int i = 0, n = 0, estado = 0, suma = 0, largo = 0, errores = 0;
+
+    if (buf == NULL || salida == NULL || len <= 0)
+        return -1;
+
+    while (i < len && n < max_salida) {
+        unsigned char c = buf[i++];
+        switch (estado) {
+        case 0:
+            if (c == 0x7E) { estado = 1; suma = 0; }
+            break;
+        case 1:
+            largo = c;
+            if (largo > max_salida - n || largo == 0) { errores++; estado = 0; }
+            else estado = 2;
+            break;
+        case 2:
+            suma = (suma + c) & 0xFF;
+            if (modo == 1 && c >= 'a' && c <= 'z')
+                c = c - 'a' + 'A';
+            else if (modo == 2)
+                c ^= 0x55;
+            else if (modo == 3 && (c < 32 || c > 126)) {
+                errores++;
+                c = '?';
+            }
+            salida[n++] = c;
+            if (--largo == 0) estado = 3;
+            break;
+        case 3:
+            if (c != suma) {
+                errores++;
+                if (modo != 0 && n > 0) n--;
+            }
+            estado = 0;
+            break;
+        default:
+            estado = 0;
+        }
+    }
+
+    if (estado != 0 && errores == 0)
+        return -2;
+    for (i = 0; i < n; i++) {
+        if (salida[i] < 0 || salida[i] > 255) {
+            salida[i] = 0;
+            errores++;
+        }
+    }
+    return errores > 0 ? -errores : n;
+}`,
+};
+
+async function analyzeCode(useEdited) {
+  const body = { code: $("code").value };
+  if (useEdited) {
+    body.metrics = {};
+    document.querySelectorAll("#ctab input").forEach(i => body.metrics[i.dataset.n] = parseFloat(i.value) || 0);
+  }
+  $("codeout").innerHTML = '<span class="loading">Calculando…</span>';
+  const res = await fetch("/api/code", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    $("codeout").innerHTML = `<div class="warn">${typeof e.detail === "string" ? e.detail : "No se pudo analizar el código."}</div>`;
+    $("codeedit").style.display = "none";
+    return;
+  }
+  const r = await res.json();
+  const m = r.metrics, pct = v => (v * 100).toFixed(1);
+  const outside = r.outside.length ? `<div class="warn"><b>Fuera del rango de KC1:</b> ${r.outside.map(o =>
+    `${o.name} = ${o.value} (KC1: ${o.lo} a ${o.hi})`).join("; ")}. La predicción es poco confiable.</div>` : "";
+  $("codeout").innerHTML = `<p class="scores" style="margin:0 0 8px"><b>${m.LOC_TOTAL}</b> líneas ·
+      complejidad ciclomática <b>${m.CYCLOMATIC_COMPLEXITY}</b> · volumen de Halstead <b>${m.HALSTEAD_VOLUME}</b>
+      ${useEdited ? '<span class="pill neutral">métricas editadas</span>' : ""}</p>` + outside +
+    r.models.map(x => `<div class="model"><div class="top"><span>${x.name}</span><span>${pct(x.p)} %</span></div>
+      <div class="bar"><div class="fill ${x.id === "H" ? "h" : ""}" style="width:${pct(x.p)}%"></div><div class="thr"></div></div>
+      <div class="meta">${x.p >= 0.5 ? "Riesgo alto: revisar" : "Riesgo bajo"} · promedio de 5 folds (entre ${pct(x.min)} % y ${pct(x.max)} %)</div></div>`).join("");
+  $("codeedit").style.display = "";
+  if (!useEdited) {
+    $("ctab").innerHTML = "<tr><th>Métrica</th><th>Valor</th></tr>" + r.names.map(n =>
+      `<tr><td>${n}${r.estimated.includes(n) ? ' <span class="tag fp">estimada</span>' : ""}</td>
+       <td><input type="number" step="any" data-n="${n}" value="${m[n]}"></td></tr>`).join("");
+  }
+}
+
+$("example").innerHTML += Object.keys(EXAMPLES).map(k => `<option>${k}</option>`).join("");
+$("example").onchange = () => { $("code").value = EXAMPLES[$("example").value] || ""; if ($("code").value) analyzeCode(false); };
+$("code").oninput = () => { $("example").value = ""; };
+$("gocode").onclick = () => analyzeCode(false);
+$("gocode2").onclick = () => analyzeCode(true);
+$("ds").onchange = changeView;
+$("foldsel").onchange = changeView;
+$("filter").onchange = loadSamples;
+$("go").onclick = () => predict(false);
+$("go2").onclick = () => predict(true);
+$("rand").onclick = () => { const s = $("sample"); s.selectedIndex = Math.floor(Math.random() * s.options.length); predict(false); };
+changeView();
+</script>
+</body>
+</html>

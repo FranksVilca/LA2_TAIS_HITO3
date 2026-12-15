@@ -1,5 +1,24 @@
-﻿numpy
-scipy
-matplotlib
-qiskit>=2.0
-python-docx
+# Python 3.11 (probado con CPython 3.11.15 en Windows 11)
+# PyTorch CPU:  pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+cirq-core>=1.4.0
+sympy>=1.12
+torch==2.15.0
+numpy==2.4.6
+scipy==1.17.1
+pandas==3.1.2
+scikit-learn==1.9.1
+matplotlib==3.11.2
+pylatexenc==2.11
+# web de demostracion
+fastapi==0.168.0
+uvicorn==0.56.0
+# notebook
+ipykernel==7.4.0
+nbformat==5.11.1
+nbconvert==7.18.0
+# generacion del articulo y la presentacion (opcional; pywin32 solo en Windows con Word)
+python-docx==1.2.0
+python-pptx==1.0.2
+openpyxl==3.1.5
+xlsxwriter==3.3.5
+pywin32==312; sys_platform == "win32"
